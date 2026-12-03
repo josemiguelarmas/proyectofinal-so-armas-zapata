@@ -412,16 +412,67 @@ resolve_search_path() {
     fi
 }
 
+# Fills SEARCH_TARGETS and SEARCH_LABELS with mounted non-pseudo filesystems.
+find_search_targets() {
+    local fs source fstype size target
+    local -a df_args=(-B1 '--output=source,fstype,size,target')
+    SEARCH_TARGETS=()
+    SEARCH_LABELS=()
+
+    for fs in "${PSEUDO_FS_TYPES[@]}"; do
+        df_args+=(-x "${fs}")
+    done
+
+    while read -r source fstype size target; do
+        if [[ -n "${target}" && "${size}" =~ ^[0-9]+$ ]]; then
+            SEARCH_TARGETS+=("${target}")
+            SEARCH_LABELS+=("${target} (${source}, ${fstype}, $(human_size "${size}"))")
+        fi
+    done < <(LC_ALL=C df "${df_args[@]}" 2>/dev/null | tail -n +2)
+}
+
+# Shows mounted filesystems/devices and lets the user pick one or type a
+# directory or block device manually. Sets SELECTED_SEARCH_PATH.
+select_search_path() {
+    local choice i
+    SELECTED_SEARCH_PATH=''
+
+    find_search_targets
+    printf '\nSistemas de archivos / dispositivos disponibles:\n'
+    if ((${#SEARCH_TARGETS[@]} == 0)); then
+        printf '  (no se detectaron sistemas de archivos montados)\n'
+    fi
+    for i in "${!SEARCH_LABELS[@]}"; do
+        printf '  %d) %s\n' $((i + 1)) "${SEARCH_LABELS[i]}"
+    done
+    printf '  m) Ingresar un directorio o dispositivo manualmente\n'
+    printf '  c) Cancelar\n'
+    read -r -p 'Seleccione dónde buscar: ' choice || return 1
+
+    if [[ "${choice}" == 'm' || "${choice}" == 'M' ]]; then
+        read_path 'Ingrese un dispositivo (ej. /dev/sdb1) o directorio (ej. /home): ' || return 1
+        SELECTED_SEARCH_PATH="${INPUT_PATH}"
+    elif [[ "${choice}" =~ ^[0-9]+$ ]] && ((10#${choice} >= 1 && 10#${choice} <= ${#SEARCH_TARGETS[@]})); then
+        SELECTED_SEARCH_PATH="${SEARCH_TARGETS[10#${choice} - 1]}"
+    elif [[ "${choice}" == 'c' || "${choice}" == 'C' ]]; then
+        printf 'Operación cancelada.\n'
+        return 1
+    else
+        print_error "opción no válida: '${choice}'."
+        return 1
+    fi
+    if [[ -z "${SELECTED_SEARCH_PATH}" ]]; then
+        print_error 'no se ingresó ninguna ruta.'
+        return 1
+    fi
+}
+
 option_largest_files() {
     local input search_path fs_mount err_file record size file rank=0 errors
 
     print_header 'Los diez archivos más grandes'
-    read_path 'Ingrese un dispositivo (ej. /dev/sdb1) o punto de montaje (ej. /home): ' || return 1
-    input="${INPUT_PATH}"
-    if [[ -z "${input}" ]]; then
-        print_error 'no se ingresó ninguna ruta.'
-        return 1
-    fi
+    select_search_path || return 1
+    input="${SELECTED_SEARCH_PATH}"
     search_path="$(resolve_search_path "${input}")" || return 1
     fs_mount="$(findmnt -n -o TARGET -T "${search_path}" 2>/dev/null)"
 

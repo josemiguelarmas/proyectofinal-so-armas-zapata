@@ -97,15 +97,56 @@ mkfile() {
 # Integration: input validation
 # ---------------------------------------------------------------------------
 
-@test "opción 3: entrada vacía muestra error y vuelve al menú" {
+@test "opción 3: entrada vacía en selección muestra error y vuelve al menú" {
     run_tool 3 '' '' 0
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ERROR: opción no válida: ''."* ]]
+    [[ "$output" == *"Hasta luego."* ]]
+}
+
+@test "opción 3: opción de selección inválida (x, 99, 08) muestra error" {
+    run_tool 3 x '' 0
+    [[ "$output" == *"ERROR: opción no válida: 'x'."* ]]
+    run_tool 3 99 '' 0
+    [[ "$output" == *"ERROR: opción no válida: '99'."* ]]
+    run_tool 3 08 '' 0
+    [[ "$output" == *"ERROR: opción no válida: '08'."* ]]
+}
+
+@test "opción 3: cancelar con 'c' no busca nada" {
+    run_tool 3 c '' 0
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Operación cancelada."* ]]
+    [[ "$output" != *"Buscando en:"* ]]
+}
+
+@test "opción 3: elegir una opción numerada busca en ese punto de montaje" {
+    mkfile "${DATA}/en_opcion_1" 2048
+    make_min_path
+    rm -f "${MIN_PATH}/df"
+    cat >"${MIN_PATH}/df" <<EOF
+#!/usr/bin/env bash
+printf 'Filesystem Type 1B-blocks Mounted on\n'
+printf '/dev/fake1 ext4 1048576 %s\n' "${DATA}"
+EOF
+    chmod +x "${MIN_PATH}/df"
+
+    PATH="${MIN_PATH}" run_tool 3 1 '' 0
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"1) ${DATA} (/dev/fake1, ext4, 1.0MiB)"* ]]
+    [[ "$output" == *"Buscando en: ${DATA}"* ]]
+    grep -Fq "  ${DATA}/en_opcion_1" <<<"$output"
+}
+
+@test "opción 3: ruta manual vacía tras 'm' muestra error y vuelve al menú" {
+    run_tool 3 m '' '' 0
     [ "$status" -eq 0 ]
     [[ "$output" == *"ERROR: no se ingresó ninguna ruta."* ]]
     [[ "$output" == *"Hasta luego."* ]]
 }
 
 @test "opción 3: ruta inexistente muestra error" {
-    run_tool 3 "${DATA}/no-existe" '' 0
+    run_tool 3 m "${DATA}/no-existe" '' 0
     [ "$status" -eq 0 ]
     [[ "$output" == *"ERROR: '${DATA}/no-existe' no existe."* ]]
     [[ "$output" != *"Buscando en:"* ]]
@@ -114,7 +155,7 @@ mkfile() {
 @test "opción 3: ruta con espacios al inicio y al final se respeta" {
     mkdir "${DATA}/  con espacios  "
     mkfile "${DATA}/  con espacios  /x" 10
-    run_tool 3 "${DATA}/  con espacios  " '' 0
+    run_tool 3 m "${DATA}/  con espacios  " '' 0
     [[ "$output" == *"Buscando en: ${DATA}/  con espacios  "* ]]
     grep -Fq "  ${DATA}/  con espacios  /x" <<<"$output"
 }
@@ -122,16 +163,16 @@ mkfile() {
 @test "opción 3: '~' y '~/sub' se expanden a \$HOME" {
     mkdir "${DATA}/sub"
     mkfile "${DATA}/sub/en_home" 10
-    HOME="${DATA}" run_tool 3 '~/sub' '' 0
+    HOME="${DATA}" run_tool 3 m '~/sub' '' 0
     [[ "$output" == *"Buscando en: ${DATA}/sub"* ]]
     grep -Fq "  ${DATA}/sub/en_home" <<<"$output"
-    HOME="${DATA}" run_tool 3 '~' '' 0
+    HOME="${DATA}" run_tool 3 m '~' '' 0
     [[ "$output" == *"Buscando en: ${DATA}"$'\n'* ]]
 }
 
 @test "opción 3: archivo regular muestra error" {
     : >"${DATA}/archivo"
-    run_tool 3 "${DATA}/archivo" '' 0
+    run_tool 3 m "${DATA}/archivo" '' 0
     [[ "$output" == *"no es un directorio ni un dispositivo de bloques"* ]]
 }
 
@@ -144,7 +185,7 @@ mkfile() {
 @test "opción 3: máximo 10 resultados ordenados de mayor a menor" {
     local i
     for i in $(seq 1 15); do mkfile "${DATA}/f${i}" $((i * 1000)); done
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     [ "$status" -eq 0 ]
     local rows
     rows="$(largest_rows)"
@@ -157,7 +198,7 @@ mkfile() {
 @test "opción 3: tamaño en bytes y legible coinciden con stat/numfmt" {
     mkfile "${DATA}/grande" 3145728
     mkfile "${DATA}/chico" 100
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     grep -Eq "^  1  +3145728  +3\.0MiB  ${DATA}/grande$" <<<"$output"
     grep -Eq "^  2  +100  +100B  ${DATA}/chico$" <<<"$output"
 }
@@ -165,12 +206,12 @@ mkfile() {
 @test "opción 3: menos de 10 archivos muestra solo los existentes" {
     mkfile "${DATA}/a" 10
     mkfile "${DATA}/b" 20
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     [ "$(largest_rows | wc -l)" -eq 2 ]
 }
 
 @test "opción 3: directorio vacío informa que no hay archivos" {
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     [ "$status" -eq 0 ]
     [[ "$output" == *"No se encontraron archivos regulares en ${DATA}."* ]]
 }
@@ -179,7 +220,7 @@ mkfile() {
     mkfile "${DATA}/real" 50
     ln -s /etc/passwd "${DATA}/enlace"
     mkdir "${DATA}/dir"
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     local rows
     rows="$(largest_rows)"
     [ "$(wc -l <<<"$rows")" -eq 1 ]
@@ -190,45 +231,45 @@ mkfile() {
     mkdir "${DATA}/rel"
     mkfile "${DATA}/rel/x" 10
     cd "${DATA}"
-    run_tool 3 rel '' 0
+    run_tool 3 m rel '' 0
     [[ "$output" == *"Buscando en: ${DATA}/rel"* ]]
     grep -Eq "  ${DATA}/rel/x$" <<<"$(largest_rows)"
 }
 
 @test "opción 3: directorio que no es punto de montaje muestra la nota" {
     mkfile "${DATA}/x" 1
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     [[ "$output" == *"Nota: no es un punto de montaje; pertenece al sistema de archivos montado en"* ]]
 }
 
 @test "opción 3: archivos en subdirectorios profundos se encuentran" {
     mkdir -p "${DATA}/a/b/c/d"
     mkfile "${DATA}/a/b/c/d/hondo" 999
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     grep -Eq "^  1  +999  .*  ${DATA}/a/b/c/d/hondo$" <<<"$output"
 }
 
 @test "opción 3: nombres con espacios se muestran completos" {
     mkfile "${DATA}/mi archivo  con espacios.txt" 300
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     grep -Fq "  ${DATA}/mi archivo  con espacios.txt" <<<"$output"
 }
 
 @test "opción 3: nombres con tabulador interno se muestran completos" {
     mkfile "${DATA}/con"$'\t'"tab" 300
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     grep -Fq "  ${DATA}/con"$'\t'"tab" <<<"$output"
 }
 
 @test "opción 3: nombre que termina en tabulador conserva el tabulador" {
     mkfile "${DATA}/fin"$'\t' 300
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     grep -q "${DATA}/fin"$'\t'"\$" <<<"$output"
 }
 
 @test "opción 3: nombres con salto de línea se muestran como \\n en una fila" {
     mkfile "${DATA}/linea1"$'\n'"linea2" 300
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     grep -Fq "  ${DATA}/linea1\\nlinea2" <<<"$output"
     [ "$(largest_rows | wc -l)" -eq 1 ]
 }
@@ -236,19 +277,19 @@ mkfile() {
 @test "opción 3: caracteres especiales (\$ * ? [ ] ' \" \\ ñ) se muestran literal" {
     local name='a$b*c?d[e]f'\''g"h\i ñ.txt'
     mkfile "${DATA}/${name}" 300
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     grep -Fq "  ${DATA}/${name}" <<<"$output"
 }
 
 @test "opción 3: nombre que empieza con guion no se confunde con opción" {
     mkfile "${DATA}/-n" 300
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     grep -Fq "  ${DATA}/-n" <<<"$output"
 }
 
 @test "opción 3: archivo vacío (0 bytes) aparece con 0" {
     : >"${DATA}/vacio"
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     grep -Eq "^  1  +0  +0B  ${DATA}/vacio$" <<<"$output"
 }
 
@@ -258,7 +299,7 @@ mkfile() {
     mkfile "${DATA}/privado/secreto" 5000
     mkfile "${DATA}/visible" 10
     chmod 000 "${DATA}/privado"
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     [ "$status" -eq 0 ]
     [[ "$output" == *"ADVERTENCIA: sin privilegios de root algunos directorios pueden no ser accesibles."* ]]
     [[ "$output" == *"ADVERTENCIA: find no pudo leer 1 ruta(s)"* ]]
@@ -271,7 +312,7 @@ mkfile() {
     mkdir "${DATA}/privado"
     mkfile "${DATA}/privado/secreto" 5000
     chmod 000 "${DATA}/privado"
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     [[ "$output" != *"sin privilegios de root"* ]]
     [[ "$output" != *"find no pudo leer"* ]]
     grep -Fq "  ${DATA}/privado/secreto" <<<"$output"
@@ -282,7 +323,7 @@ mkfile() {
     mkfile "${DATA}/fuera" 100
     mount_tmpfs "${DATA}/anidado"
     mkfile "${DATA}/anidado/dentro" 2000000
-    run_tool 3 "${DATA}" '' 0
+    run_tool 3 m "${DATA}" '' 0
     [[ "$output" != *"/anidado/dentro"* ]]
     grep -Fq "  ${DATA}/fuera" <<<"$output"
 }
@@ -291,7 +332,7 @@ mkfile() {
     require_root
     mount_tmpfs "${DATA}/mnt"
     mkfile "${DATA}/mnt/f" 10
-    run_tool 3 "${DATA}/mnt" '' 0
+    run_tool 3 m "${DATA}/mnt" '' 0
     [[ "$output" == *"Buscando en: ${DATA}/mnt"* ]]
     [[ "$output" != *"Nota: no es un punto de montaje"* ]]
 }
@@ -302,7 +343,7 @@ mkfile() {
     make_loop_ext4 "${DATA}/qa_img"
     mount_loop "${LOOP_DEV}" "${DATA}/qa mnt"
     mkfile "${DATA}/qa mnt/en el loop" 12345
-    run_tool 3 "${LOOP_DEV}" '' 0
+    run_tool 3 m "${LOOP_DEV}" '' 0
     [ "$status" -eq 0 ]
     [[ "$output" == *"Buscando en: ${DATA}/qa mnt"* ]]
     grep -Eq "^  1  +12345  .*  ${DATA}/qa mnt/en el loop$" <<<"$output"
@@ -312,7 +353,7 @@ mkfile() {
     require_root
     require_cmd mkfs.ext4 losetup
     make_loop_ext4 "${BATS_TEST_TMPDIR}/qa_img2"
-    run_tool 3 "${LOOP_DEV}" '' 0
+    run_tool 3 m "${LOOP_DEV}" '' 0
     [ "$status" -eq 0 ]
     [[ "$output" == *"ERROR: el dispositivo '${LOOP_DEV}' no está montado; móntelo antes de buscar."* ]]
 }

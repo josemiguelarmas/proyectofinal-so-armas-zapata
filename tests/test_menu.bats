@@ -124,7 +124,7 @@ load test_helper
     tmp="$(make_temp_dir tmpdir)"
     data="$(make_temp_dir data)"
     printf 'x' >"${data}/f"
-    TMPDIR="${tmp}" run_tool 3 "${data}" '' 0
+    TMPDIR="${tmp}" run_tool 3 m "${data}" '' 0
     [ "$status" -eq 0 ]
     run ls -A "${tmp}"
     [ -z "$output" ]
@@ -135,7 +135,7 @@ load test_helper
     data="$(make_temp_dir data)"
     printf 'x' >"${data}/f"
     before="$(find /tmp -maxdepth 1 -name 'tmp.*' -user "$(id -u)" 2>/dev/null | sort)"
-    env -u TMPDIR bash "${TOOL}" < <(printf '3\n%s\n\n0\n' "${data}") >/dev/null 2>&1
+    env -u TMPDIR bash "${TOOL}" < <(printf '3\nm\n%s\n\n0\n' "${data}") >/dev/null 2>&1
     after="$(find /tmp -maxdepth 1 -name 'tmp.*' -user "$(id -u)" 2>/dev/null | sort)"
     [ "$(comm -13 <(echo "$before") <(echo "$after") | grep -c .)" -eq 0 ]
 }
