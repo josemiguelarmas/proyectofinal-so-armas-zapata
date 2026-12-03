@@ -16,13 +16,32 @@ Describe 'Opción 3: Los diez archivos más grandes' {
         (Resolve-SearchPath -InputPath 'C:') | Should Be 'C:\'
     }
 
-    It 'reporta error en unidad inexistente, ruta inexistente, archivo regular o entrada vacía' {
-        $res = Invoke-ToolProcess -InputLines @('3', '', '', '3', 'Z:', '', '3', 'C:\ruta_que_no_existe_12345', '', '3', $script:TOOL_PATH, '', '0')
+    It 'reporta error en selección inválida, ruta manual vacía, unidad inexistente, ruta inexistente o archivo regular' {
+        $res = Invoke-ToolProcess -InputLines @('3', '', '', '3', 'x', '', '3', '08', '', '3', 'm', '', '', '3', 'm', 'Z:', '', '3', 'm', 'C:\ruta_que_no_existe_12345', '', '3', 'm', $script:TOOL_PATH, '', '0')
         $res.ExitCode | Should Be 0
+        ($res.Stderr -match "ERROR: opción no válida: ''\.") | Should Be $true
+        ($res.Stderr -match "ERROR: opción no válida: 'x'\.") | Should Be $true
+        ($res.Stderr -match "ERROR: opción no válida: '08'\.") | Should Be $true
         ($res.Stderr -match 'ERROR: no se ingresó ninguna ruta\.') | Should Be $true
         ($res.Stderr -match "ERROR: la unidad 'Z:' no existe o no está montada\.") | Should Be $true
         ($res.Stderr -match "ERROR: 'C:\\ruta_que_no_existe_12345' no existe\.") | Should Be $true
         ($res.Stderr -match 'no es un directorio ni una unidad de disco\.') | Should Be $true
+    }
+
+    It 'permite cancelar la selección con c sin buscar nada' {
+        $res = Invoke-ToolProcess -InputLines @('3', 'c', '', '0')
+        $res.ExitCode | Should Be 0
+        ($res.Stdout -match 'Operación cancelada\.') | Should Be $true
+        ($res.Stdout -notmatch 'Buscando en:') | Should Be $true
+    }
+
+    It 'muestra unidades disponibles y permite seleccionar una con Mock de Get-SearchLogicalDisks' {
+        Mock Get-SearchLogicalDisks {
+            return ,@([PSCustomObject]@{ DeviceID = 'C:'; FileSystem = 'NTFS'; Size = 104857600; VolumeName = 'Sistema' })
+        }
+        Mock Read-UserInput { return '1' }
+        $selected = Select-SearchPath
+        $selected | Should Be 'C:\'
     }
 
     It 'muestra como máximo los 10 archivos más grandes en orden descendente con su ruta completa' {
@@ -36,7 +55,7 @@ Describe 'Opción 3: Los diez archivos más grandes' {
                 [System.IO.File]::WriteAllBytes($filePath, (New-Object byte[] $size))
             }
 
-            $res = Invoke-ToolProcess -InputLines @('3', $tmpDir, '', '0')
+            $res = Invoke-ToolProcess -InputLines @('3', 'm', $tmpDir, '', '0')
             $res.ExitCode | Should Be 0
             ($res.Stdout -match '1\s+1200\s+1\.2KiB\s+.*archivo_12\.bin') | Should Be $true
             ($res.Stdout -match '10\s+300\s+300B\s+.*archivo_03\.bin') | Should Be $true
@@ -50,7 +69,7 @@ Describe 'Opción 3: Los diez archivos más grandes' {
     It 'informa cuando un directorio no contiene archivos regulares' {
         $emptyDir = New-TestTempDir -Prefix 'qa_opt3_empty_'
         try {
-            $res = Invoke-ToolProcess -InputLines @('3', $emptyDir, '', '0')
+            $res = Invoke-ToolProcess -InputLines @('3', 'm', $emptyDir, '', '0')
             $res.ExitCode | Should Be 0
             ($res.Stdout -match 'No se encontraron archivos regulares en') | Should Be $true
         } finally {

@@ -491,11 +491,65 @@ function Write-MemoryLine {
     }
 }
 
+function Get-SearchLogicalDisks {
+    try {
+        $disks = @(Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction Stop |
+            Where-Object { $null -ne $_.Size -and [int64]$_.Size -gt 0 } |
+            Sort-Object -Property DeviceID)
+        return ,$disks
+    } catch {
+        return ,@()
+    }
+}
+
+function Select-SearchPath {
+    $disks = @(Get-SearchLogicalDisks)
+    [Console]::Out.WriteLine("")
+    [Console]::Out.WriteLine('Unidades / sistemas de archivos disponibles:')
+    if ($disks.Count -eq 0) {
+        [Console]::Out.WriteLine('  (no se detectaron unidades montadas)')
+    } else {
+        for ($i = 0; $i -lt $disks.Count; $i++) {
+            $d = $disks[$i]
+            $dFs = if ([string]::IsNullOrEmpty($d.FileSystem)) { '-' } else { $d.FileSystem }
+            $dSize = Format-HumanSize -Bytes ([int64]$d.Size)
+            $dLabel = if ([string]::IsNullOrEmpty($d.VolumeName)) { 'Sin etiqueta' } else { $d.VolumeName }
+            [Console]::Out.WriteLine(("  {0}) {1}\ ({2}, {3}, {4})" -f ($i + 1), $d.DeviceID, $dLabel, $dFs, $dSize))
+        }
+    }
+    [Console]::Out.WriteLine('  m) Ingresar una unidad o directorio manualmente')
+    [Console]::Out.WriteLine('  c) Cancelar')
+
+    $choice = Read-UserInput -Prompt 'Seleccione dónde buscar'
+    if ($null -eq $choice) {
+        return $null
+    }
+
+    if ($choice -match '^[mM]$') {
+        $manualPath = Read-UserPath -Prompt 'Ingrese una unidad (ej. C:) o directorio (ej. C:\Windows)'
+        if ([string]::IsNullOrWhiteSpace($manualPath)) {
+            Write-ErrorMsg 'no se ingresó ninguna ruta.'
+            return $null
+        }
+        return $manualPath
+    } elseif ($choice -match '^[cC]$') {
+        [Console]::Out.WriteLine('Operación cancelada.')
+        return $null
+    } elseif ($choice -match '^[1-9]\d*$') {
+        $idx = [int]$choice
+        if ($idx -ge 1 -and $idx -le $disks.Count) {
+            return ("{0}\" -f $disks[$idx - 1].DeviceID)
+        }
+    }
+
+    Write-ErrorMsg ("opción no válida: '{0}'." -f $choice)
+    return $null
+}
+
 function Invoke-OptionLargestFiles {
     Write-Header 'Los diez archivos más grandes'
-    $inputPath = Read-UserPath -Prompt 'Ingrese una unidad (ej. C:) o directorio (ej. C:\Windows)'
-    if ([string]::IsNullOrWhiteSpace($inputPath)) {
-        Write-ErrorMsg 'no se ingresó ninguna ruta.'
+    $inputPath = Select-SearchPath
+    if ($null -eq $inputPath) {
         return
     }
 
