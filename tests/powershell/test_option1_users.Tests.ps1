@@ -47,9 +47,21 @@ Describe 'Opción 1: Usuarios y último inicio de sesión' {
         ($res.Stdout -match 'CUENTAS DE SISTEMA / INTEGRADAS \(\d+\)') | Should Be $true
     }
 
-    It 'opción inválida en el submenú de usuarios reporta error por stderr' {
-        $res = Invoke-ToolProcess -InputLines @('1', '9', '', '0')
+    It 'opción inválida o vacía en el submenú de usuarios reporta error por stderr' {
+        $res = Invoke-ToolProcess -InputLines @('1', '9', '', '1', '', '', '0')
         $res.ExitCode | Should Be 0
         ($res.Stderr -match "ERROR: opción no válida: '9'\.") | Should Be $true
+        ($res.Stderr -match "ERROR: opción no válida: ''\.") | Should Be $true
+    }
+
+    It 'sistema real: las cuentas humanas locales incluyen al usuario actual' {
+        $res = Invoke-ToolProcess -InputLines @('1', '1', '', '0')
+        $res.ExitCode | Should Be 0
+        ($res.Stdout -match ([regex]::Escape($env:USERNAME))) | Should Be $true
+    }
+
+    It 'Write-UsersTable maneja lista vacía sin fallar' {
+        $out = (Write-UsersTable -Title 'VACIA' -Users @()) -join "`n"
+        ($out -match 'VACIA \(0\)') | Should Be $true
     }
 }

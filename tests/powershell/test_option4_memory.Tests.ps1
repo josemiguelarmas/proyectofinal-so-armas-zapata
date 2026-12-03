@@ -31,4 +31,40 @@ Describe 'Opción 4: Memoria RAM y swap' {
         ($res.Stdout -match 'Swap / Archivo de paginación') | Should Be $true
         ($res.Stdout -match 'Total \(PagingFiles\):\s+\d+ bytes') | Should Be $true
     }
+
+    It 'Invoke-OptionMemory con Mock calcula porcentajes exactos y evita división por cero sin swap' {
+        Mock Get-CimInstance {
+            return [PSCustomObject]@{
+                TotalVisibleMemorySize  = 1048576   # 1 GiB en KiB
+                FreePhysicalMemory      = 262144    # 256 MiB en KiB (25.00 %)
+                SizeStoredInPagingFiles = 0
+                FreeSpaceInPagingFiles  = 0
+            }
+        }
+        $out = (Invoke-OptionMemory) -join "`n"
+        ($out -match '1073741824 bytes\s+1\.0GiB') | Should Be $true
+        ($out -match '268435456 bytes\s+256\.0MiB\s+25\.00 %') | Should Be $true
+        ($out -match 'No hay swap/archivo de paginación configurado') | Should Be $true
+    }
+
+    It 'Invoke-OptionMemory maneja valores grandes (TiB) sin notación científica y reporta error si TotalVisibleMemorySize es 0' {
+        Mock Get-CimInstance {
+            return [PSCustomObject]@{
+                TotalVisibleMemorySize  = 2147483648  # 2 TiB en KiB
+                FreePhysicalMemory      = 1073741824  # 1 TiB en KiB
+                SizeStoredInPagingFiles = 1048576
+                FreeSpaceInPagingFiles  = 524288
+            }
+        }
+        $out = (Invoke-OptionMemory) -join "`n"
+        ($out -match '2199023255552 bytes\s+2\.0TiB') | Should Be $true
+        ($out -match '50\.00 %') | Should Be $true
+
+        Mock Get-CimInstance {
+            return [PSCustomObject]@{ TotalVisibleMemorySize = 0; FreePhysicalMemory = 0 }
+        }
+        Mock Write-ErrorMsg {}
+        Invoke-OptionMemory
+        Assert-MockCalled Write-ErrorMsg -Times 1 -ParameterFilter { $Message -match 'no se pudo interpretar la información de memoria' }
+    }
 }

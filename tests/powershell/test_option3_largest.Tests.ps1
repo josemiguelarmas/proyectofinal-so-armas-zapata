@@ -76,4 +76,40 @@ Describe 'Opción 3: Los diez archivos más grandes' {
             Remove-TestTempDir -DirPath $emptyDir
         }
     }
+
+    It 'muestra solo los existentes cuando hay menos de 10, ignora directorios, incluye archivo vacío y busca en subdirectorios profundos' {
+        $tmpDir = New-TestTempDir -Prefix 'qa_opt3_misc_'
+        try {
+            $deepDir = Join-Path $tmpDir 'a\b\c\d'
+            $null = New-Item -ItemType Directory -Path $deepDir -Force
+            [System.IO.File]::WriteAllBytes((Join-Path $deepDir 'hondo.bin'), (New-Object byte[] 999))
+            [System.IO.File]::WriteAllBytes((Join-Path $tmpDir 'vacio.bin'), [byte[]]@())
+            [System.IO.File]::WriteAllBytes((Join-Path $tmpDir "especial `$ñ'.txt"), (New-Object byte[] 300))
+
+            $res = Invoke-ToolProcess -InputLines @('3', 'm', $tmpDir, '', '0')
+            $res.ExitCode | Should Be 0
+            ($res.Stdout -match 'Nota: no es la raíz de la unidad') | Should Be $true
+            ($res.Stdout -match '1\s+999\s+999B\s+.*hondo\.bin') | Should Be $true
+            ($res.Stdout -match "2\s+300\s+300B\s+.*especial \`$ñ'\.txt") | Should Be $true
+            ($res.Stdout -match '3\s+0\s+0B\s+.*vacio\.bin') | Should Be $true
+            ($res.Stdout -notmatch '4\s+') | Should Be $true
+        } finally {
+            Remove-TestTempDir -DirPath $tmpDir
+        }
+    }
+
+    It 'ruta relativa produce rutas absolutas en los resultados' {
+        $tmpDir = New-TestTempDir -Prefix 'qa_opt3_rel_'
+        $prevLoc = Get-Location
+        try {
+            $sub = Join-Path $tmpDir 'rel'
+            $null = New-Item -ItemType Directory -Path $sub -Force
+            [System.IO.File]::WriteAllBytes((Join-Path $sub 'x.bin'), (New-Object byte[] 10))
+            Set-Location -LiteralPath $tmpDir
+            (Resolve-SearchPath -InputPath 'rel') | Should Be $sub
+        } finally {
+            Set-Location -LiteralPath $prevLoc
+            Remove-TestTempDir -DirPath $tmpDir
+        }
+    }
 }

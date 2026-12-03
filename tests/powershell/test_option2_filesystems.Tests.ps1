@@ -3,9 +3,10 @@
 . "$PSScriptRoot\test_helper.ps1"
 
 Describe 'Opción 2: Sistemas de archivos y discos' {
-    It 'Get-MaxLength calcula la longitud de la cadena más larga' {
+    It 'Get-MaxLength calcula la longitud de la cadena más larga incluyendo tildes y espacios' {
         (Get-MaxLength -Items @('A', 'DISPOSITIVO', 'C:')) | Should Be 11
         (Get-MaxLength -Items @('')) | Should Be 0
+        (Get-MaxLength -Items @('Tamaño', 'con espacios')) | Should Be 12
     }
 
     It 'Get-DriveTypeName traduce los tipos de unidad de Windows correctamente' {

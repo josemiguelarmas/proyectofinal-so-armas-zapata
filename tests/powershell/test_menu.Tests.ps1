@@ -39,6 +39,40 @@ Describe 'Menú principal y flujo de entrada/salida' {
         ($res.Stdout -notmatch 'opción no válida') | Should Be $true
     }
 
+    It 'EOF después de una opción inválida también termina limpiamente con código 0' {
+        $res = Invoke-ToolProcess -InputLines @('abc')
+        $res.ExitCode | Should Be 0
+        ($res.Stderr -match "opción no válida: 'abc'") | Should Be $true
+    }
+
+    It 'entrada vacía y 1a producen error y el menú continúa' {
+        $res = Invoke-ToolProcess -InputLines @('', '', '1a', '', '0')
+        $res.ExitCode | Should Be 0
+        ($res.Stderr -match "ERROR: opción no válida: ''\.") | Should Be $true
+        ($res.Stderr -match "ERROR: opción no válida: '1a'\.") | Should Be $true
+        ($res.Stdout -match 'Hasta luego\.') | Should Be $true
+    }
+
+    It 'varios errores seguidos no rompen el ciclo' {
+        $res = Invoke-ToolProcess -InputLines @('x', '', '9', '', 'abc', '', '0')
+        $res.ExitCode | Should Be 0
+        ([regex]::Matches($res.Stderr, 'ERROR: opción no válida:')).Count | Should Be 3
+        ($res.Stdout -match 'Hasta luego\.') | Should Be $true
+    }
+
+    It 'sin TTY no imprime secuencias de escape ANSI' {
+        $res = Invoke-ToolProcess -InputLines @('0')
+        $res.ExitCode | Should Be 0
+        ($res.Stdout -match "\x1b\[") | Should Be $false
+    }
+
+    It 'Warn-IfNotAdmin advierte cuando no se ejecuta como Administrador' {
+        Mock Test-IsAdmin { return $false }
+        Mock Write-WarningMsg {}
+        Warn-IfNotAdmin 'sin privilegios de Administrador'
+        Assert-MockCalled Write-WarningMsg -Times 1 -ParameterFilter { $Message -match 'sin privilegios de Administrador' }
+    }
+
     It 'Test-Dependencies devuelve true en un entorno Windows estándar' {
         Test-Dependencies | Should Be $true
     }
