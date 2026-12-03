@@ -26,8 +26,11 @@ Alternativas descartadas:
 
 ## Algoritmo
 
-1. `Invoke-OptionLargestFiles` solicita la unidad o ruta con `Read-UserPath`
-   (soporta `~`). Si está vacía → `ERROR: no se ingresó ninguna ruta.`
+1. `Select-SearchPath` llama a `Get-SearchLogicalDisks` (`Win32_LogicalDisk`
+   con tamaño > 0) para mostrar las unidades montadas numeradas (`1..N`), junto
+   con `m)` para ingresar manualmente una unidad o ruta con `Read-UserPath`
+   (soporta `~`) y `c)` para cancelar. Si se elige `m` con entrada vacía →
+   `ERROR: no se ingresó ninguna ruta.`
 2. `Resolve-SearchPath` normaliza la entrada:
    - Si el usuario escribe solo la letra de unidad (`C` o `C:`), la convierte
      en la raíz `C:\` (en Windows `C:` sin barra invertida significa "el

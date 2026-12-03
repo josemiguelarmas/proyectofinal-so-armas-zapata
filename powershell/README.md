@@ -132,6 +132,9 @@ DISPOSITIVO             TAMAÑO (BYTES)  BUS   MODELO
 
 - **Resolución de entrada (`Resolve-SearchPath`):** Acepta letras de unidad
   (`C`, `C:`, `C:\`) o rutas de directorio absolutas/relativas (incluyendo `~`).
+- **Selección guiada o manual (`Select-SearchPath`):** Lista las unidades
+  montadas detectadas (`Get-SearchLogicalDisks`) para elegir por número, o
+  permite ingresar manualmente (`m`) una unidad/directorio o cancelar (`c`).
 - **Recorrido sin cruzar volúmenes:** Recorre el árbol iterativamente con una
   pila (`Stack[string]`) y `[System.IO.DirectoryInfo]`, omitiendo directorios y
   archivos con el atributo `ReparsePoint` (enlaces simbólicos, *junctions* y
@@ -143,6 +146,11 @@ DISPOSITIVO             TAMAÑO (BYTES)  BUS   MODELO
 ```text
 === Los diez archivos más grandes ===
 
+
+Unidades / sistemas de archivos disponibles:
+  1) C:\ (Windows, NTFS, 443.5GiB)
+  m) Ingresar una unidad o directorio manualmente
+  c) Cancelar
 
 Buscando en: C:\Users\gigi\Desktop\7_Semestre\Sistemas_Operativos\Proyecto_Final\proyecto-final-so-armas-zapata
 Nota: no es la raíz de la unidad; pertenece al sistema de archivos montado en C:\.

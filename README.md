@@ -188,15 +188,23 @@ sdd  disk 1099511627776  0      Virtual Disk
 …
 ```
 
-### 3) Diez archivos más grandes — entrada: `3`, `/usr`
+### 3) Diez archivos más grandes — entrada: `3`, `m`, `/usr`
 
-Acepta un directorio/punto de montaje o un dispositivo de bloques (se
-traduce a su punto de montaje con `findmnt`). Usa
+Lista los sistemas de archivos montados reales para elegir uno por número o
+permite ingresar manualmente (`m`) un directorio o dispositivo de bloques (que
+se traduce a su punto de montaje con `findmnt`), o cancelar (`c`). Usa
 `find -xdev -type f -printf '%s\t%p\0' | sort -z -rn | head -z -n 10`.
 
 ```text
 === Los diez archivos más grandes ===
 
+
+Sistemas de archivos / dispositivos disponibles:
+  1) /usr/lib/wsl/drivers (drivers, 9p, 443.5GiB)
+  2) / (/dev/sdd, ext4, 1006.9GiB)
+  3) /mnt/c (C:\, 9p, 443.5GiB)
+  m) Ingresar un directorio o dispositivo manualmente
+  c) Cancelar
 
 Buscando en: /usr
 Nota: no es un punto de montaje; pertenece al sistema de archivos montado en /.

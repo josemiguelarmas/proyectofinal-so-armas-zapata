@@ -39,8 +39,12 @@ Alternativas descartadas:
 
 ## Algoritmo
 
-1. `option_largest_files` pide la ruta con `read_path` (`IFS= read -r`,
-   conserva espacios, expande `~`). Vacía → `ERROR: no se ingresó ninguna ruta.`
+1. `select_search_path` llama a `find_search_targets` (consulta `df -B1`
+   excluyendo `PSEUDO_FS_TYPES`) para mostrar los sistemas de archivos montados
+   numerados (`1..N`), junto con `m)` para ingresar manualmente un dispositivo o
+   directorio con `read_path` (`IFS= read -r`, conserva espacios, expande `~`)
+   y `c)` para cancelar. Si se elige `m` con entrada vacía →
+   `ERROR: no se ingresó ninguna ruta.`
 2. `resolve_search_path` normaliza la entrada:
    - **Dispositivo de bloques** (`-b`): `findmnt --source` → primer punto de
      montaje. No montado → `ERROR: el dispositivo '…' no está montado; móntelo antes de buscar.`
